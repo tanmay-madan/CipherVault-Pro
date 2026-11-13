@@ -1,6 +1,5 @@
 import streamlit as st
 import base64
-import re
 
 import cipher_core as core
 
@@ -68,8 +67,11 @@ with st.sidebar:
     password = st.text_input("Master Password", type="password", help="The key used to lock/unlock your files.")
 
     if password:
-        msg, color = check_password_strength(password)
-        st.markdown(f"**Security Level:** <span style='color:{color}'>{msg}</span>", unsafe_allow_html=True)
+        score, label, color, tips = core.password_strength(password)
+        st.progress((score + 1) / 5)
+        st.markdown(f"**Security Level:** <span style='color:{color}'>{label}</span>", unsafe_allow_html=True)
+        for tip in tips[:3]:
+            st.caption(f"â€¢ {tip}")
 
     st.divider()
     st.write("🔍 **Integrity Mode:** SHA-256 Active")

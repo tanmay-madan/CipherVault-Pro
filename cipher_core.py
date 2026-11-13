@@ -185,3 +185,65 @@ def decrypt(blob: bytes, password: str) -> DecryptResult:
         actual_hash=sha256_hex(data),
         meta=meta,
     )
+# ---------- password strength ----------
+
+COMMON_PASSWORDS = {
+    "password", "password1", "password123", "123456", "12345678", "123456789",
+    "qwerty", "qwerty123", "abc123", "111111", "iloveyou", "admin", "welcome",
+    "letmein", "monkey", "dragon", "football", "india123", "passw0rd",
+}
+
+STRENGTH_LEVELS = [
+    ("Very weak", "#d32f2f"),
+    ("Weak", "#f57c00"),
+    ("Fair", "#fbc02d"),
+    ("Strong", "#388e3c"),
+    ("Very strong", "#1b5e20"),
+]
+
+
+def password_strength(pwd: str) -> tuple[int, str, str, list[str]]:
+    """Score a password from 0 (very weak) to 4 (very strong).
+
+    Returns (score, label, colour, tips).
+    """
+    tips: list[str] = []
+    if not pwd:
+        return 0, *STRENGTH_LEVELS[0], ["Enter a password."]
+    if pwd.lower() in COMMON_PASSWORDS:
+        return 0, *STRENGTH_LEVELS[0], ["This is a very common password. Pick something unique."]
+
+    classes = [
+        (r"[a-z]", "Add lowercase letters."),
+        (r"[A-Z]", "Add uppercase letters."),
+        (r"[0-9]", "Add numbers."),
+        (r"[^A-Za-z0-9]", "Add symbols (like ! @ # ?)."),
+    ]
+    variety = 0
+    for pattern, tip in classes:
+        if re.search(pattern, pwd):
+            variety += 1
+        else:
+            tips.append(tip)
+
+    if len(pwd) < 8:
+        tips.insert(0, "Use at least 8 characters (12+ is better).")
+        score = 0
+    else:
+        score = 1
+        if len(pwd) >= 12:
+            score += 1
+        if len(pwd) >= 16:
+            score += 1
+        if variety >= 3:
+            score += 1
+        if variety == 4:
+            score += 1
+        if len(pwd) < 12:
+            tips.insert(0, "Use 12 or more characters.")
+    if re.search(r"(.)\1{2,}", pwd):
+        score -= 1
+        tips.append("Avoid repeating the same character.")
+
+    score = max(0, min(4, score))
+    return score, *STRENGTH_LEVELS[score], tips
