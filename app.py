@@ -1,7 +1,5 @@
 
 import streamlit as st
-import base64
-import re
 
 import cipher_core as core
 
@@ -10,56 +8,30 @@ st.set_page_config(page_title="CipherVault Pro", page_icon="🛡️", layout="wi
 
 # --- 2. SECURITY & UTILITY FUNCTIONS ---
 
-def check_password_strength(pwd):
-    """Analyzes password complexity for security best practices."""
-    if len(pwd) < 8:
-        return "🔴 Weak (Too short)", "#ff4b4b"
-    if not re.search("[0-9]", pwd):
-        return "🟡 Medium (Add Numbers)", "#ffa500"
-    if not re.search("[A-Z]", pwd):
-        return "🟢 Strong (Add Uppercase)", "#2ecc71"
-    return "✅ Excellent", "#008000"
+IMAGE_TYPES = {"png", "jpg", "jpeg", "gif", "webp"}
+TEXT_TYPES = {"txt", "md", "csv", "json", "log", "py", "xml", "yaml", "yml"}
 
 
 def show_preview(file_data, file_name):
-    """Bypasses Microsoft/Chrome security blocks for Live Cloud links."""
-    file_ext = file_name.split('.')[-1].lower()
+    """Show a safe in-page preview for images and small text files."""
+    file_ext = file_name.rsplit(".", 1)[-1].lower() if "." in file_name else ""
     file_size_mb = len(file_data) / (1024 * 1024)
 
-    # --- IMAGES ---
-    if file_ext in ['png', 'jpg', 'jpeg']:
+    if file_ext in IMAGE_TYPES:
         st.image(file_data, caption="✨ Decrypted Preview", width="stretch")
 
-    # --- TEXT ---
-    elif file_ext == 'txt':
+    elif file_ext in TEXT_TYPES:
         if file_size_mb < 2:
-            text_content = file_data.decode('utf-8', errors='ignore')
-            st.text_area("📄 Text Content", value=text_content, height=250)
+            st.text_area(
+                "📄 Text Content",
+                value=file_data.decode("utf-8", errors="replace"),
+                height=250
+            )
         else:
             st.warning("⚠️ Text file too large for live preview. Please download.")
 
-    # --- PDF ---
-    elif file_ext == 'pdf':
-        base64_pdf = base64.b64encode(file_data).decode('utf-8')
-
-        # Method A: Inline PDF preview
-        pdf_display = f'<iframe src="data:application/pdf;base64,{base64_pdf}#toolbar=0" width="100%" height="600px" style="border:none; border-radius:10px; background:white;"></iframe>'
-        st.markdown(pdf_display, unsafe_allow_html=True)
-
-        # Method B: Open PDF in a new tab
-        st.info("💡 **Browser blocked the preview?** If you see a 'Blocked' icon above, use the button below to view the file in a secure new tab.")
-
-        bypass_button = f'''
-            <a href="data:application/pdf;base64,{base64_pdf}" target="_blank" style="text-decoration: none;">
-                <div style="background-color: #3b82f6; color: white; padding: 12px; border-radius: 10px; text-align: center; font-weight: bold; margin-bottom: 20px; cursor: pointer;">
-                    🔓 Open Secure PDF Preview in New Tab
-                </div>
-            </a>
-        '''
-        st.markdown(bypass_button, unsafe_allow_html=True)
-
     else:
-        st.info("📦 Preview not supported for this format, but the file is ready for download.")
+        st.info("📦 No preview for this file type. Download it below to open it.")
 
 
 def reset_app():
@@ -129,6 +101,13 @@ if password:
 
         if file_to_lock:
             file_data = file_to_lock.getvalue()
+
+            if len(file_data) > core.MAX_FILE_BYTES:
+                st.error(
+                    f"❌ File is larger than {core.MAX_FILE_MB} MB. Please choose a smaller file."
+                )
+                st.stop()
+
             original_hash = core.sha256_hex(file_data)
 
             st.write(f"**File:** {file_to_lock.name}")
