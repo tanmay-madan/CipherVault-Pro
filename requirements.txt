@@ -1,2 +1,2 @@
-streamlit
-cryptography
+streamlit==1.68.0
+cryptography==50.0.1
