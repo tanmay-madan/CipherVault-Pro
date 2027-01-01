@@ -225,6 +225,34 @@ else:
     st.warning("👈 Enter your Master Password in the sidebar to enter the vault.")
 
 
+# --- VERIFY HASH (works without a password) ---
+
+st.markdown("---")
+with st.expander("🔍 Verify a file's SHA-256 (no password needed)"):
+    st.caption(
+        "Check that a download wasn't changed: upload the file and paste the "
+        "SHA-256 its publisher gave you."
+    )
+    file_to_check = st.file_uploader("Upload any file", key=f"hash_up_{rnd}")
+
+    if file_to_check:
+        check_data = file_to_check.getvalue()
+        actual_hash = core.sha256_hex(check_data)
+        st.write(f"**SHA-256:** `{actual_hash}`")
+
+        expected_hash = st.text_input("Expected SHA-256 (optional)", key="hash_expected")
+        if expected_hash:
+            try:
+                matches = core.verify_hash(check_data, expected_hash)
+            except ValueError as err:
+                st.error(f"❌ {err}")
+            else:
+                if matches:
+                    st.success("✅ Match: this file is exactly the one the hash describes.")
+                else:
+                    st.error("⚠️ No match: the file is different from what the hash describes.")
+
+
 # --- 4. THE FOOTER ---
 
 st.markdown("---")
