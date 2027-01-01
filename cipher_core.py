@@ -21,6 +21,7 @@ import io
 import json
 import os
 import re
+import secrets
 import struct
 import zipfile
 from dataclasses import dataclass, field
@@ -297,3 +298,59 @@ def list_zip(data: bytes) -> list[tuple[str, int]]:
     """Return (name, size) for each file in a zip, without extracting it."""
     with zipfile.ZipFile(io.BytesIO(data)) as zf:
         return [(info.filename, info.file_size) for info in zf.infolist() if not info.is_dir()]
+
+
+# ---------- password generator ----------
+
+# No look-alike characters (0/O, 1/l/I) so a generated password can be typed from paper.
+GEN_LETTERS = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ"
+GEN_DIGITS = "23456789"
+GEN_SYMBOLS = "!@#$%^&*-_=+?"
+
+
+def generate_password(length: int = 20, symbols: bool = True) -> str:
+    """Return a random password from the OS's secure random source.
+
+    It always contains a lowercase letter, an uppercase letter and a digit
+    (and a symbol when symbols=True), so strict websites accept it.
+    """
+    if not 12 <= length <= 128:
+        raise ValueError("Length must be between 12 and 128.")
+    groups = [GEN_LETTERS[:25], GEN_LETTERS[25:], GEN_DIGITS] + ([GEN_SYMBOLS] if symbols else [])
+    alphabet = "".join(groups)
+    while True:
+        pwd = "".join(secrets.choice(alphabet) for _ in range(length))
+        if all(any(ch in g for ch in pwd) for g in groups):
+            return pwd
+
+
+# ---------- inspect without a password ----------
+
+def inspect(blob: bytes) -> dict:
+    """Describe an encrypted file using only its public header.
+
+    Needs no password and reveals nothing secret: the original name, size and
+    hash are inside the encrypted part.
+    """
+    if blob.startswith(b"gAAAAA"):
+        return {
+            "format": "CipherVault v1 (legacy)",
+            "cipher": "Fernet (AES-128-CBC + HMAC-SHA256)",
+            "kdf": "unsalted SHA-256 (weak - re-encrypt to upgrade)",
+            "encrypted_size": len(blob),
+            "legacy": True,
+        }
+    if not blob.startswith(MAGIC) or len(blob) < HEADER_LEN + 16:
+        raise NotCipherVaultFile("This is not a CipherVault file.")
+    _, version, kdf_id, iterations = struct.unpack_from(HEADER_FMT, blob)
+    off = struct.calcsize(HEADER_FMT)
+    return {
+        "format": f"CipherVault v{version}",
+        "cipher": "AES-256-GCM",
+        "kdf": "PBKDF2-HMAC-SHA256" if kdf_id == KDF_PBKDF2_SHA256 else f"unknown ({kdf_id})",
+        "iterations": iterations,
+        "salt": blob[off:off + SALT_LEN].hex(),
+        "nonce": blob[off + SALT_LEN:HEADER_LEN].hex(),
+        "encrypted_size": len(blob),
+        "legacy": False,
+    }
