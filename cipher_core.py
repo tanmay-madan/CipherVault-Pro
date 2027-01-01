@@ -247,3 +247,53 @@ def password_strength(pwd: str) -> tuple[int, str, str, list[str]]:
 
     score = max(0, min(4, score))
     return score, *STRENGTH_LEVELS[score], tips
+
+
+# ---------- text messages ----------
+
+TEXT_PREFIX = "CVT2."
+
+
+def encrypt_text(text: str, password: str, iterations: int = DEFAULT_ITERATIONS) -> str:
+    """Encrypt a message and return copy-paste friendly text."""
+    blob = encrypt(text.encode("utf-8"), password, name="message.txt", kind="text", iterations=iterations)
+    return TEXT_PREFIX + base64.urlsafe_b64encode(blob).decode("ascii")
+
+
+def decrypt_text(token: str, password: str) -> str:
+    """Decrypt text made by encrypt_text."""
+    token = re.sub(r"\s+", "", token or "")
+    if not token.startswith(TEXT_PREFIX):
+        raise NotCipherVaultFile("This is not CipherVault encrypted text (it should start with CVT2.).")
+    try:
+        blob = base64.urlsafe_b64decode(token[len(TEXT_PREFIX):])
+    except (ValueError, TypeError) as exc:
+        raise NotCipherVaultFile("The encrypted text is damaged or incomplete.") from exc
+    return decrypt(blob, password).data.decode("utf-8")
+
+
+# ---------- multiple files ----------
+
+def zip_files(files: list[tuple[str, bytes]]) -> bytes:
+    """Pack several (name, data) files into one zip, renaming duplicates."""
+    buf = io.BytesIO()
+    used: set[str] = set()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for name, data in files:
+            base = os.path.basename(name) or "file"
+            stem, dot, ext = base.rpartition(".")
+            if not dot:
+                stem, ext = base, ""
+            candidate, n = base, 1
+            while candidate in used:
+                candidate = f"{stem} ({n}).{ext}" if ext else f"{stem} ({n})"
+                n += 1
+            used.add(candidate)
+            zf.writestr(candidate, data)
+    return buf.getvalue()
+
+
+def list_zip(data: bytes) -> list[tuple[str, int]]:
+    """Return (name, size) for each file in a zip, without extracting it."""
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        return [(info.filename, info.file_size) for info in zf.infolist() if not info.is_dir()]
