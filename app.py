@@ -147,6 +147,36 @@ def render_decrypt_tab(password):
                 )
 
 
+def render_text_tab(password):
+    st.subheader("Encrypt or Decrypt a Text Message")
+    mode = st.radio("Mode", ["Encrypt", "Decrypt"], horizontal=True, key="text_mode")
+
+    if mode == "Encrypt":
+        message = st.text_area("Message to encrypt", height=150, key="text_plain")
+        confirm = st.text_input("Confirm Master Password", type="password", key="text_confirm")
+        if confirm and confirm != password:
+            st.error("Passwords do not match.")
+        if st.button("🔒 Encrypt Text", disabled=not message or confirm != password):
+            with st.spinner("Encrypting..."):
+                st.session_state["text_result"] = core.encrypt_text(message, password)
+        if st.session_state.get("text_result"):
+            st.success("✅ Copy this and share it. Only someone with the password can read it.")
+            st.code(st.session_state["text_result"], language=None, wrap_lines=True)
+    else:
+        token = st.text_area("Encrypted text (starts with CVT2.)", height=150, key="text_cipher")
+        if st.button("🔓 Decrypt Text", disabled=not token.strip()):
+            try:
+                with st.spinner("Decrypting..."):
+                    plain = core.decrypt_text(token, password)
+            except core.WrongPasswordOrTampered:
+                st.error("❌ Wrong password, or the text was changed.")
+            except core.NotCipherVaultFile as exc:
+                st.error(f"❌ {exc}")
+            else:
+                st.success("🔓 Decrypted message:")
+                st.text_area("Message", value=plain, height=150, disabled=True)
+
+
 def render_hash_tab():
     st.subheader("Check a File Against a Known SHA-256 Hash")
     st.caption("Use this to confirm a download or a shared file is exactly the original. No password needed.")
@@ -167,7 +197,9 @@ def render_hash_tab():
                 st.warning(str(exc))
 
 
-tab_enc, tab_dec, tab_hash = st.tabs(["🔒 ENCRYPT DATA", "🔓 DECRYPT & PREVIEW", "🧾 VERIFY HASH"])
+tab_enc, tab_dec, tab_text, tab_hash = st.tabs(
+    ["🔒 ENCRYPT DATA", "🔓 DECRYPT & PREVIEW", "✉️ TEXT MESSAGE", "🧾 VERIFY HASH"]
+)
 with tab_enc:
     if password:
         render_encrypt_tab(password)
@@ -176,6 +208,11 @@ with tab_enc:
 with tab_dec:
     if password:
         render_decrypt_tab(password)
+    else:
+        st.warning(NEED_PASSWORD)
+with tab_text:
+    if password:
+        render_text_tab(password)
     else:
         st.warning(NEED_PASSWORD)
 with tab_hash:
