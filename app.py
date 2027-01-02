@@ -46,9 +46,37 @@ def use_generated():
 
 
 # --- 3. THE USER INTERFACE ---
-st.title("🛡️ CipherVault: Professional File Security")
-st.write("AES-256-GCM Encryption, PBKDF2 Key Derivation & SHA-256 Integrity Suite")
-st.markdown("---")
+st.markdown(
+    """
+<style>
+.block-container {padding-top: 3.6rem; max-width: 1100px;}
+.cv-hero {border: 1px solid #1f2b46; border-radius: 16px; padding: 26px 30px;
+  background: linear-gradient(135deg, #0f1a30 0%, #0b1120 60%, #0d2a2b 100%); margin-bottom: 18px;}
+.cv-hero h1 {color: #f1f5f9 !important; font-size: 2.1rem; margin: 0 0 4px 0; padding: 0; letter-spacing: -0.5px;}
+.cv-hero h1 span {color: #2dd4bf;}
+.cv-hero p {color: #94a3b8; margin: 0 0 14px 0; font-size: 1.02rem;}
+.cv-chip {display: inline-block; border: 1px solid #23324f; background: #111a2e; color: #cbd5e1;
+  border-radius: 999px; padding: 3px 11px; margin: 0 6px 6px 0; font-size: 0.82rem;}
+.cv-chip b {color: #2dd4bf; font-weight: 600;}
+.cv-steps {display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 6px;}
+.cv-step {border: 1px solid #1f2b46; border-radius: 12px; padding: 14px 16px; background: #0f172a;}
+.cv-step .n {color: #2dd4bf; font-weight: 700; font-size: 0.8rem; letter-spacing: 1px;}
+.cv-step .t {font-weight: 600; margin: 2px 0 4px 0;}
+.cv-step .d {color: #94a3b8; font-size: 0.88rem;}
+.stTabs [data-baseweb="tab"] {font-size: 0.95rem; padding: 10px 14px;}
+.cv-foot {text-align: center; color: #64748b; font-size: 0.85rem; padding: 8px 0 4px 0;}
+</style>
+<div class="cv-hero">
+  <h1>🛡️ Cipher<span>Vault</span> Pro</h1>
+  <p>Encrypt files and messages with a password, then prove nothing was changed.</p>
+  <span class="cv-chip"><b>AES-256-GCM</b> encryption</span>
+  <span class="cv-chip"><b>PBKDF2</b> 600,000 rounds</span>
+  <span class="cv-chip"><b>SHA-256</b> integrity seal</span>
+  <span class="cv-chip">Processed in memory, <b>never stored</b></span>
+</div>
+""",
+    unsafe_allow_html=True,
+)
 
 # Sidebar for Authentication and Analysis
 with st.sidebar:
@@ -74,14 +102,28 @@ with st.sidebar:
             st.caption("Save it in a password manager first. Without it, your files can't be recovered.")
 
     st.divider()
-    st.write("🔍 **Integrity Mode:** SHA-256 Active")
-    st.write("⚙️ **Algorithm:** AES-256-GCM")
-    st.write(f"🧂 **Key derivation:** PBKDF2-SHA256, {core.DEFAULT_ITERATIONS:,} rounds")
+    st.caption("SECURITY")
+    st.caption(f"AES-256-GCM · PBKDF2-SHA256 × {core.DEFAULT_ITERATIONS:,} · random salt and nonce per file")
     
     st.button("🗑️ Reset Application", on_click=reset_app, help="Clears the password, uploads and results.")
 
 # Application Logic
 NEED_PASSWORD = "👈 Enter your Master Password in the sidebar to use this tab."
+HOW_IT_WORKS = """
+<div class="cv-steps">
+  <div class="cv-step"><div class="n">STEP 1</div><div class="t">Set a password</div>
+    <div class="d">Type one in the sidebar, or generate a strong one.</div></div>
+  <div class="cv-step"><div class="n">STEP 2</div><div class="t">Encrypt</div>
+    <div class="d">Upload files or type a message. You get a .cvault file or a CVT2. text.</div></div>
+  <div class="cv-step"><div class="n">STEP 3</div><div class="t">Decrypt and verify</div>
+    <div class="d">Same password unlocks it, and the SHA-256 seal proves it wasn't changed.</div></div>
+</div>
+"""
+
+
+def need_password():
+    st.info(NEED_PASSWORD)
+    st.markdown(HOW_IT_WORKS, unsafe_allow_html=True)
 rnd = st.session_state.get("uploader_round", 0)
 
 
@@ -154,7 +196,7 @@ def render_decrypt_tab(password):
                     st.warning("Old format. Decrypt it and encrypt it again to upgrade to AES-256-GCM.")
 
         if not password:
-            st.warning(NEED_PASSWORD)
+            st.info(NEED_PASSWORD)
             return
         if st.button("🔍 Execute Decryption & Preview"):
             try:
@@ -253,17 +295,21 @@ with tab_enc:
     if password:
         render_encrypt_tab(password)
     else:
-        st.warning(NEED_PASSWORD)
+        need_password()
 with tab_dec:
     render_decrypt_tab(password)
 with tab_text:
     if password:
         render_text_tab(password)
     else:
-        st.warning(NEED_PASSWORD)
+        need_password()
 with tab_hash:
     render_hash_tab()
 
 # --- 4. THE FOOTER ---
-st.markdown("---")
-st.markdown("<center>Winter School Cyber Project 2026 | Built by <b>Tanmay Madan</b></center>", unsafe_allow_html=True)
+st.divider()
+st.markdown(
+    '<div class="cv-foot">Winter School Cyber Project 2026 · Built by <b>Tanmay Madan</b> · '
+    '<a href="https://github.com/tanmay-madan/CipherVault-Pro">Source on GitHub</a></div>',
+    unsafe_allow_html=True,
+)
