@@ -67,44 +67,53 @@ rnd = st.session_state.get("uploader_round", 0)
 
 
 def render_encrypt_tab(password):
-    st.subheader("Secure a New File")
-    file_to_lock = st.file_uploader("Upload file to Encrypt", key=f"enc_up_{rnd}")
+    st.subheader("Secure New Files")
+    uploads = st.file_uploader(
+        "Upload one or more files to encrypt", key=f"enc_up_{rnd}", accept_multiple_files=True
+    )
+    if not uploads:
+        return
 
-    if file_to_lock:
-        file_data = file_to_lock.getvalue()
-        if len(file_data) > core.MAX_FILE_BYTES:
-            st.error(f"❌ File is larger than {core.MAX_FILE_MB} MB. Please choose a smaller file.")
-            return
-        original_hash = core.sha256_hex(file_data)
+    if len(uploads) == 1:
+        file_data, name, kind = uploads[0].getvalue(), uploads[0].name, "file"
+    else:
+        file_data = core.zip_files([(f.name, f.getvalue()) for f in uploads])
+        name, kind = f"CipherVault_bundle_{len(uploads)}_files.zip", "zip"
+        st.info(f"📦 {len(uploads)} files will be packed into one zip and encrypted together.")
 
-        st.write(f"**File:** {file_to_lock.name}")
-        st.write(f"**SHA-256 Fingerprint:** `{original_hash}`")
+    if len(file_data) > core.MAX_FILE_BYTES:
+        st.error(f"❌ Total size is larger than {core.MAX_FILE_MB} MB. Please choose smaller files.")
+        return
+    original_hash = core.sha256_hex(file_data)
 
-        confirm = st.text_input("Confirm Master Password", type="password", key="enc_confirm")
-        mismatch = bool(confirm) and confirm != password
-        if mismatch:
-            st.error("Passwords do not match.")
-        if core.password_strength(password)[0] < 2:
-            st.warning("⚠️ Your password is weak. Anyone with the file could guess it.")
+    st.write(f"**File:** {name}")
+    st.write(f"**SHA-256 Fingerprint:** `{original_hash}`")
 
-        if st.button("🚀 Execute Encryption", disabled=confirm != password):
-            with st.spinner("Deriving key and encrypting..."):
-                st.session_state["enc_result"] = (
-                    core.encrypt(file_data, password, name=file_to_lock.name),
-                    f"LOCKED_{file_to_lock.name}.cvault",
-                    original_hash,
-                )
+    confirm = st.text_input("Confirm Master Password", type="password", key="enc_confirm")
+    if confirm and confirm != password:
+        st.error("Passwords do not match.")
+    if core.password_strength(password)[0] < 2:
+        st.warning("⚠️ Your password is weak. Anyone with the file could guess it.")
 
-        saved = st.session_state.get("enc_result")
-        if saved and saved[2] == original_hash:
-            encrypted_data, out_name, _ = saved
-            st.success("✅ Encryption Successful! The SHA-256 fingerprint is sealed inside the file.")
-            st.download_button(
-                label="📥 Download Encrypted (.cvault) File",
-                data=encrypted_data,
-                file_name=out_name,
-                mime="application/octet-stream",
+    if st.button("🚀 Execute Encryption", disabled=confirm != password):
+        with st.spinner("Deriving key and encrypting..."):
+            out_stem = name.removesuffix(".zip") if kind == "zip" else name
+            st.session_state["enc_result"] = (
+                core.encrypt(file_data, password, name=name, kind=kind),
+                f"LOCKED_{out_stem}.cvault",
+                original_hash,
             )
+
+    saved = st.session_state.get("enc_result")
+    if saved and saved[2] == original_hash:
+        encrypted_data, out_name, _ = saved
+        st.success("✅ Encryption Successful! The SHA-256 fingerprint is sealed inside the file.")
+        st.download_button(
+            label="📥 Download Encrypted (.cvault) File",
+            data=encrypted_data,
+            file_name=out_name,
+            mime="application/octet-stream",
+        )
 
 
 def render_decrypt_tab(password):
@@ -136,7 +145,12 @@ def render_decrypt_tab(password):
                     st.warning("ℹ️ Old-format file: no stored fingerprint to compare. Re-encrypt it to upgrade.")
 
                 st.divider()
-                show_preview(result.data, original_name)
+                if result.kind == "zip":
+                    st.write("📦 **Files in this bundle:**")
+                    for item_name, size in core.list_zip(result.data):
+                        st.write(f"• {item_name} ({size / 1024:,.1f} KB)")
+                else:
+                    show_preview(result.data, original_name)
                 st.divider()
 
                 st.download_button(
