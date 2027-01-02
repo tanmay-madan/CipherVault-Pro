@@ -35,6 +35,16 @@ def reset_app():
     st.session_state["uploader_round"] = next_round  # new uploader keys = empty uploaders
 
 
+def make_password():
+    st.session_state["generated"] = core.generate_password(
+        st.session_state.get("gen_len", 20), st.session_state.get("gen_sym", True)
+    )
+
+
+def use_generated():
+    st.session_state["password"] = st.session_state["generated"]
+
+
 # --- 3. THE USER INTERFACE ---
 st.title("🛡️ CipherVault: Professional File Security")
 st.write("AES-256-GCM Encryption, PBKDF2 Key Derivation & SHA-256 Integrity Suite")
@@ -54,6 +64,15 @@ with st.sidebar:
         for tip in tips[:3]:
             st.caption(f"• {tip}")
     
+    with st.expander("🎲 Generate a strong password"):
+        gen_len = st.slider("Length", 12, 40, 20, key="gen_len")
+        gen_sym = st.checkbox("Include symbols", value=True, key="gen_sym")
+        st.button("Generate", on_click=make_password, key="gen_btn")
+        if st.session_state.get("generated"):
+            st.code(st.session_state["generated"], language=None)
+            st.button("Use this password", on_click=use_generated, key="gen_use")
+            st.caption("Save it in a password manager first. Without it, your files can't be recovered.")
+
     st.divider()
     st.write("🔍 **Integrity Mode:** SHA-256 Active")
     st.write("⚙️ **Algorithm:** AES-256-GCM")
@@ -121,6 +140,22 @@ def render_decrypt_tab(password):
     file_to_unlock = st.file_uploader("Upload a .cvault (or old 'LOCKED_') file", key=f"dec_up_{rnd}")
 
     if file_to_unlock:
+        with st.expander("🔎 File details (no password needed)"):
+            try:
+                info = core.inspect(file_to_unlock.getvalue())
+            except core.NotCipherVaultFile as exc:
+                st.error(f"❌ {exc}")
+            else:
+                for label, value in info.items():
+                    if label != "legacy":
+                        shown = f"{value:,}" if isinstance(value, int) else value
+                        st.write(f"**{label.replace('_', ' ').capitalize()}:** `{shown}`")
+                if info["legacy"]:
+                    st.warning("Old format. Decrypt it and encrypt it again to upgrade to AES-256-GCM.")
+
+        if not password:
+            st.warning(NEED_PASSWORD)
+            return
         if st.button("🔍 Execute Decryption & Preview"):
             try:
                 with st.spinner("Deriving key and decrypting..."):
@@ -220,10 +255,7 @@ with tab_enc:
     else:
         st.warning(NEED_PASSWORD)
 with tab_dec:
-    if password:
-        render_decrypt_tab(password)
-    else:
-        st.warning(NEED_PASSWORD)
+    render_decrypt_tab(password)
 with tab_text:
     if password:
         render_text_tab(password)
